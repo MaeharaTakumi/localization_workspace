@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Gazebo コンテナ `20261002` のファイルは、ユーザーの許可なしに編集しない**（読むのは可）。問題を Gazebo 側の設定変更で解決しない。
   許可を得て変えたものは `gazebo_changes.md` に記録する（**Gazebo を変えたら必ず追記する**）。
 - **既存の自作 EKF（`ekf_localizer`）とその起動方法を壊さない。`ekf_localizer` リポジトリはユーザーが指示したときだけ変更する**
-  （変更の履歴は `dev_log.md`。最近は 79・80・82・83・94）。
+  （変更の履歴は `dev_log.md`。最近は 79・80・82・83・94・119）。
 - **曖昧な点は自分で判断せず、必ずユーザーに質問する。**
 - **作業がひと区切りついたら（動作を確かめ、開発ログ・README を直したら）、確認を取らずに commit して push する**
   （変更したリポジトリごと。push したら commit を報告する）。
@@ -19,7 +19,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   持たない。環境ごとの値は localization_bringup の `param/<env>/<ノード名>.yaml`（SLAM は `lidarslam.yaml`）に**全項目を書く**
   （lidarslam_ros2 のパッケージ側の `lidarslam/param/lidarslam.yaml` はパッケージ単体の launch 用に残す。2026-11-12、ユーザー指示）。yaml の無いノード・書いていない項目、
   env を指定しない起動は、各ノードのコードの既定値で動く（コードの既定は今の値に合わせてある。ただし環境で決まる値（取付・地図・初期姿勢・
-  オドメトリの倍率・Gazebo の基準フレーム）と、ekf_localizer の `tf_future_steps`・`tf_past_steps`（コード 0・0、環境は 4 つとも 2・1）は yaml にだけある）。
+  オドメトリの倍率・Gazebo の基準フレーム）と、ekf_localizer の `tf_future_steps`（コード 0、環境は 4 つとも 2）は yaml にだけある）。
 - **変更したら、実行する前に毎回反映する**：`src/` のリポジトリを変えたら、`test` で何かを実行する前に `./deploy.sh <リポジトリ>`
   （写す・chown・`colcon build`。localization_tools は `sync.sh push`）。ファイルを消した・名前を変えたときは `--mirror`。
   `docker/`（localizer_docker）を変えたら、**確認を取らずに**イメージを再ビルドして `test` を作り直す（下の「コンテナを作り直す」）。
@@ -247,9 +247,9 @@ ros2 launch localization_bringup lidarslam.launch.py env:=blue      # SLAM（mat
   NDT の `/path` は配信しない（ソースでコメントアウト。`dev_log.md` の 83）。
 - **`/tf`・`/ekf_pose` の出し方**：ekf_localizer は `publish_rate`（50 Hz）の周期で、最新の状態を現在時刻まで予測した TF map → base・`/ekf_pose`
   （map→**LiDAR**、reliable + transient_local、KeepLast(1)）・`/ekf_odom`（v_xy・omega_yaw だけ）を出す。`tf_future_steps`（F）が 1 以上なら `/tf` の stamp を
-  周期の刻み k·T（整数 ns）にそろえ、k0 − `tf_past_steps` + 1 〜 k0 + F の刻みを毎周期 1 メッセージで送り直す。**tf2（コンテナの Humble）・MATLAB の
+  周期の刻み k·T（整数 ns）にそろえ、今より後の k0 + 1 〜 k0 + F の刻みだけを毎周期 1 メッセージで送り直す（今以前の刻みは送らない。`tf_past_steps` は 2026-11-30 にやめた。`dev_log.md` の 119）。**tf2（コンテナの Humble）・MATLAB の
   `ros2tf` は同じ stamp を置き換えずに重ねて持つ**：刻みちょうどは最後に届いた値（バッファの一番古い刻みだけ最初の値）、刻みの間（点群の stamp など）は
-  **前の刻みの最後に届いた値と後の刻みの最初に届いた値**の補間（後の刻みの送り直しは補間に効かない。`dev_log.md` の 105）。tf2 のソース（`TimeCache::insertData` は同じ stamp の値の手前に入れ、`findClosest` は t 以前で一番手前の値とそのひとつ手前の値を返す）どおりで、rviz2 の中でも同じ（`dev_log.md` の 106）。**環境ファイルは 4 つとも F = 2・P = 1**（点群が届いた時点で TF が揃っていない割合が 0 %。P ≥ 2 だと引く値が引く時刻で変わる。`dev_log.md` の 72）。
+  **前の刻みの最後に届いた値と後の刻みの最初に届いた値**の補間（後の刻みの送り直しは補間に効かない。`dev_log.md` の 105）。tf2 のソース（`TimeCache::insertData` は同じ stamp の値の手前に入れ、`findClosest` は t 以前で一番手前の値とそのひとつ手前の値を返す）どおりで、rviz2 の中でも同じ（`dev_log.md` の 106）。**環境ファイルは 4 つとも F = 2**（点群が届いた時点で TF が揃っていない割合が 0 %。`dev_log.md` の 72）。過ぎた刻みは送り直さないので、点群の stamp で引く値は引く時刻によらない事前推定値。
 - **RViz**（NDT のとき `lidar_localization/rviz/localization2.rviz`）：赤い矢印と共分散は `/ekf_odom`（EKF の map → base。最新の 1 つ。NDT の `/current_pose` は表示しない）、TF の表示、点群・地図（2026-11-13。`dev_log.md` の 97・98）。
   RViz は `/tf` をそのまま読む（既定の視点は `TopDownOrtho`）。点群は受け取ったときに 1 回だけ点群の stamp で引いた姿勢で描く（前の刻みの最後・後の刻みの最初の値の補間。再生の後に MATLAB で引いた値と同じ）。視点の Target Frame `base_link` と TF の表示は毎描画、最新（時刻 0）で引くので、一番新しい刻み（今より 20〜40 ms 先の予測。まだ 1 回しか届いていない値）になる（`dev_log.md` の 106）。
   RViz2 は設定ファイルの `Hide Left Dock` などを起動時に効かせない（`dev_log.md` の 53〜57・69・70）。
@@ -302,11 +302,12 @@ ros2 launch localization_bringup lidarslam.launch.py env:=blue      # SLAM（mat
   - **オドメトリの観測**：`R_v = R0 + a0·v² + a1·ω² + (τ0·dv/dt)²`、`R_ω = R0 + a2·v² + a3·ω² + (τ1·dω/dt)²`（`OdomNoise`。`R_odom`・
     `odom_noise_alpha`・`odom_noise_tau`）。v・omega には先に `odom_scale` を掛ける。メッセージの共分散は使わない。遅れの補正は `odom_delay`・`ndt_delay`（選んだ時刻から引く）。
   - 観測の時刻は NDT が `ndt_stamp_mode`、オドメトリが `odom_stamp_mode`（既定はどちらも stamp）。遅れて届く NDT は `LaggedEkf` が巻き戻して入れ直す（`history_length` 1 s）。
+  - **ROS 時刻が巻き戻ったら**（sim time の再生のやり直し・Gazebo の再起動）、EKF を初期化前に戻し（履歴・最後に配信した時刻・オドメトリのノイズの直前の値も捨てる）、次の NDT の解で初期化し直す。それまで TF は出さない（2026-11-30。`dev_log.md` の 119）。
   - トピックは `ndt_pose`・`odom`・`initialpose`（変えるときは remap。`*_topic` パラメータは 2026-11-11 にやめた）。
   - **ノイズの既定値（コード。`param/<env>/ekf_localizer.yaml` にも全項目）**：Q・P_init・R_ndt は実機 blue の値で、Q `[0.05, 0.05, 0.005, 0.05, 0.05, 0.05, 0.05, 0, 0.1, 0.1, 10]`、P_init `[0.2, 0.2, 0.2, 0.01, 0.01, 0.01, 0.01, 0, 0.01, 0.01, 0.01]`、
     R_ndt `[2.08e-4, 1.55e-4, 9.61e-5, 5.89e-5, 6.32e-5, 1.23e-5]`（`dev_log.md` の 76・80・82）。オドメトリは指定の値で、R_odom `[1e-8, 1e-8]`、
     `odom_noise_alpha` `[1e-6, 1e-3, 1e-6, 1e-3]`、`odom_noise_tau` 0（4 環境とも同じ。`dev_log.md` の 100・101）。
-    コードの既定と環境で違うのは `tf_future_steps`・`tf_past_steps`（コード 0・0、環境 2・1）、`odom_scale`（コード [1, 1]）、Gazebo の `base_frame_id`。
+    コードの既定と環境で違うのは `tf_future_steps`（コード 0、環境 2）、`odom_scale`（コード [1, 1]）、Gazebo の `base_frame_id`。
     ノイズは red・white・blue がこの値、Gazebo は Q の速度 3 つを 0 にしている（P_init・R_ndt は既定のまま。
     82 の再生で Gazebo は悪くなった）。実機の omega_roll・omega_pitch 0.1 の改善が傾きの動きか NDT の誤差を追っただけかは、真値が無いので分からない。
 - **オドメトリ**：使うのは `twist.linear.x`・`twist.angular.z`。Gazebo は diff_drive_controller の odom を `gazebo_bridge` が中継する `/wheelchair/odom`

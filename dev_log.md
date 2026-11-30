@@ -2834,3 +2834,27 @@ Gazebo コンテナに加えた変更は `gazebo_changes.md`。
 - 結果：3 つとも図の中に収まった（上段が EKF あり、下段が EKF なし）。
 
 ![左から LiDAR_age・LiDAR_pair_interval・ndt_angle_diff](dev_log_images/myplot_short_labels_soken.png)
+
+## 119（2026-11-30）ekf_localizer：過去の刻みの TF をやめる（`tf_past_steps` を廃止）、時計の巻き戻りで EKF を戻す、文書の整理
+
+- 目的（ユーザー指示）：ekf_localizer の見直しの案のうち、時計の巻き戻り・文書の食い違い・`package.xml`・スレッドの前提・文書の経緯・P の対称化を直す。
+  あわせて、今以前の刻みの TF を送り直すのをやめ、`tf_past_steps` を廃止する（パラメータの検査・切り詰めのログ・`tf_past_steps >= 2` の WARN はやらない）。
+- やったこと（ekf_localizer）：
+  - `tfGridStamps(t_ns, period_ns, future_steps)`：今より後の k0 + 1 〜 k0 + F の刻みだけを返す。`tf_past_steps` を宣言しない
+    （渡すと「removed」の WARN を出して使わない）。localization_bringup の 4 環境の `ekf_localizer.yaml` から消した。
+  - 時計の巻き戻り：タイマーと各観測のコールバックの最初に `now()` を前回の値と比べ、戻っていたら WARN を出して `LaggedEkf::reset()`・
+    最後に配信した時刻・「古すぎる」WARN の時刻・`OdomNoise` の直前の値（新しい `reset()`）を捨てる。jump callback は `/clock` のスレッドから
+    呼ばれるので使わない。今までは、戻ると観測が `kTooOld` で捨てられ、配信も `stamp <= last_publish_stamp_` で止まったまま
+    （`/initialpose` でも `last_publish_stamp_` が戻らないので直らなかった。`/initialpose` でも戻すようにした）。
+  - `kalmanUpdate` の Joseph 形の後に P を対称化（`0.5 (P + Pᵀ)`）。`package.xml` を 11-state に。ヘッダーに「コールバックは executor の単一スレッド」。
+  - README・`docs/ekf_flow.md`：TF は「常に配信」でなく初期化した後だけと直し、巻き戻りの章（6 章）を足した。日付付きの経緯を消した（経緯はこの開発ログ）。
+  - gtest：`test_tf_grid` を今より後の刻みだけに直し、`OdomNoise` の `reset` のテストを足した（46 件すべて通る）。
+- 結果（Gazebo の `gazebo_slalom_20261016_112007` を `replay_outputs.py` で再生。点群の stamp で引く map → base を tf2 と同じ扱いで比べた）：
+  - 変更前の 1 回の再生の `/tf` から今以前の刻みを除くと（同じ EKF の値で、過去の刻みだけの差）、点群 440 個で水平 平均 0.013 mm・最大 2.3 mm、
+    yaw 平均 0.003°・最大 0.03°。
+  - 変更前と変更後の再生の差は水平 平均 0.83 mm・最大 6.7 mm、yaw 最大 0.21°。変更後どうしの 2 回の差（水平 平均 1.2 mm・最大 7.8 mm、
+    yaw 最大 0.15°）と同じ程度で、再生ごとのばらつきに埋もれる。変更後の `/tf` は 1 メッセージ 2 個（変更前は 3 個）。
+  - 同じ録画を 1 つの起動で 2 回続けて流すと、2 回目で `ROS time jumped back (349.700 s -> 330.350 s): EKF reset.` を出し、73 ms 後に
+    NDT で初期化し直した。map → base は 1 回目 1858 個、2 回目 1928 個（2 回目も最後まで出る）。変更前の動きは、コードを読んで判断したもので、再生はしていない。
+
+![点群の stamp で引く TF の差：灰色は変更後の再生 2 回の差、青は同じ再生で過去の刻みの有無だけを変えた差](dev_log_images/119_past_steps_effect.png)
