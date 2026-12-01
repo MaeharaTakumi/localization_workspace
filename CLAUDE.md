@@ -216,15 +216,19 @@ ros2 launch localization_bringup lidarslam.launch.py env:=blue      # SLAM（mat
 ```
 
 - **設定（`localization_bringup/param/<env>/`。2026-11-11 から、`dev_log.md` の 84）**：`env:=<名前>`（フォルダのパスでもよい）。
-  - `env.yaml`（launch が読む）：`use_sim_time`、`nodes`（`whill_odometry`・`pcl_localization`・`ekf_localizer`・`rviz` を true / false）、`static_tfs`。
-    launch 引数 `use_ekf:=`・`rviz:=` が優先。**env を付けないと NDT と EKF だけを、yaml を渡さずコードの既定値で起動する**（取付・地図・sim time が無いので推定には使えない）。
+  - `env.yaml`（launch が読む）：`use_sim_time`、`nodes`（`whill_odometry`・`pcl_localization`・`ekf_localizer`・`rviz` を true / false）、`static_tfs`、
+    `remappings`（トピックの付け替え。下）。launch 引数 `use_ekf:=`・`rviz:=` が優先。**env を付けないと NDT と EKF だけを、yaml を渡さずコードの既定値で起動する**（取付・地図・sim time が無いので推定には使えない）。
   - `<ノード名>.yaml`（`ekf_localizer`・`pcl_localization`・`whill_odometry`）：普通の ROS のパラメータファイル。全項目を書く（無い項目はコードの既定値）。
   - launch が入れるのは `use_sim_time`、NDT・scan_matcher の `publish_tf`（いつも false）・`use_tf_init_guess`（EKF を起動するときは true）、`map_path`（引数を付けたとき）だけ。
     yaml を読んで重ね、**ノード名の節の一時 yaml**（`_scoped`、整数と小数が混ざった数のリストは小数にそろえる）で渡す。一時 yaml は `/tmp/localization_bringup_*/`。
     起動ログに各ノードが読んだ yaml（無ければ `code defaults`）が出る。効いた値は `ros2 param dump /<ノード名>` で確かめる。
-  - トピックは各ノードの名前のままでつながる。launch が付け替えるのは ekf_localizer の `odom` → `/wheelchair/odom` と NDT の `pcl_pose` → `/current_pose`
-    （RViz と、研究室の MATLAB（whill_common_matlab の CR）の実機モードが購読する名前）、SLAM のときの scan_matcher の `input_cloud` → `/velodyne_points` と
-    ekf_localizer の `ndt_pose` → `/slam_pose`、`pose_to_tf` の `pose` だけ。
+  - **トピックは `env.yaml` の `remappings.<ノード>.<コードの名前>: <トピック>`**（2026-12-01、ユーザー指示。`dev_log.md` の 120）：各ノードはコードの名前（相対名）で
+    購読・配信し、launch が ROS の remap で付け替える。ノードは `whill_odometry`・`pcl_localization`・`scan_matcher`・`graph_based_slam`・`ekf_localizer`・
+    `pose_to_tf`・`rviz`（設定ファイルの絶対名）。4 環境には使うトピックを全部（今の名前で）書いてある。書いていないものは launch の `DEFAULT_REMAPPINGS`
+    （whill_odometry・ekf_localizer の `odom` → `/wheelchair/odom`、NDT の `pcl_pose` → `/current_pose`（RViz と MATLAB CR が購読する）、scan_matcher の
+    `input_cloud` → `/velodyne_points`）、それも無ければコードの名前。ekf_localizer の `ndt_pose` と `pose_to_tf` の `pose` は書かず、launch が matcher の解
+    （NDT の `ndt_pose` か scan_matcher の `slam_pose` の付け替え先）につなぐ。whill_odometry の入力 `motor_speed_ts`（車椅子ごと）は必ず書く
+    （`input_topic_name` パラメータはやめた）。`/tf`・`/tf_static`・`/clock` は付け替えない。起動ログに `<ノード> remap: …` が出る。
   - **TF は EKF が出す**。NDT・scan_matcher には launch がいつも `publish_tf: false`、`use_tf_init_guess` = EKF を起動するか、を入れる。
     **EKF を起動しないときは `pose_to_tf`**（bringup の `scripts/pose_to_tf.py`）が解（map → LiDAR）に取付の逆を掛けて map → base を解の stamp で出す
     （フレームは `ekf_localizer.yaml` の値。2026-11-12 から。それまでは NDT が自分で出していた。`dev_log.md` の 85）。
@@ -303,7 +307,7 @@ ros2 launch localization_bringup lidarslam.launch.py env:=blue      # SLAM（mat
     `odom_noise_alpha`・`odom_noise_tau`）。v・omega には先に `odom_scale` を掛ける。メッセージの共分散は使わない。遅れの補正は `odom_delay`・`ndt_delay`（選んだ時刻から引く）。
   - 観測の時刻は NDT が `ndt_stamp_mode`、オドメトリが `odom_stamp_mode`（既定はどちらも stamp）。遅れて届く NDT は `LaggedEkf` が巻き戻して入れ直す（`history_length` 1 s）。
   - **ROS 時刻が巻き戻ったら**（sim time の再生のやり直し・Gazebo の再起動）、EKF を初期化前に戻し（履歴・最後に配信した時刻・オドメトリのノイズの直前の値も捨てる）、次の NDT の解で初期化し直す。それまで TF は出さない（2026-11-30。`dev_log.md` の 119）。
-  - トピックは `ndt_pose`・`odom`・`initialpose`（変えるときは remap。`*_topic` パラメータは 2026-11-11 にやめた）。
+  - トピックは `ndt_pose`・`odom`・`initialpose`・`ekf_pose`・`ekf_odom`（変えるときは `env.yaml` の `remappings`。`*_topic` パラメータは 2026-11-11 にやめた）。
   - **ノイズの既定値（コード。`param/<env>/ekf_localizer.yaml` にも全項目）**：Q・P_init・R_ndt は実機 blue の値で、Q `[0.05, 0.05, 0.005, 0.05, 0.05, 0.05, 0.05, 0, 0.1, 0.1, 10]`、P_init `[0.2, 0.2, 0.2, 0.01, 0.01, 0.01, 0.01, 0, 0.01, 0.01, 0.01]`、
     R_ndt `[2.08e-4, 1.55e-4, 9.61e-5, 5.89e-5, 6.32e-5, 1.23e-5]`（`dev_log.md` の 76・80・82）。オドメトリは指定の値で、R_odom `[1e-8, 1e-8]`、
     `odom_noise_alpha` `[1e-6, 1e-3, 1e-6, 1e-3]`、`odom_noise_tau` 0（4 環境とも同じ。`dev_log.md` の 100・101）。
@@ -323,7 +327,7 @@ ros2 launch localization_bringup lidarslam.launch.py env:=blue      # SLAM（mat
 ## 実機（ラズパイは `acsl-tcu/project_whill`）
 
 - 車椅子（WHILL CR）と LiDAR（VLP-16）はラズパイ（ホスト名 `Drp5_whill_<色>`）の project_whill が動かす（cyclonedds）。**車椅子は blue・red・white の 3 台**。
-  色は自己位置推定の `env:=<色>`（`param/<色>/`。red と white は `whill_odometry.yaml` の `input_topic_name` だけが違い、blue は取付と倍率も違う）と
+  色は自己位置推定の `env:=<色>`（`param/<色>/`。red と white は `env.yaml` の `remappings` の whill_odometry の `motor_speed_ts` だけが違い、blue は取付と倍率も違う）と
   `run_test.sh <色>`（`drive/config/<色>.yaml`）で選ぶ（両方を同じ色にする）。
 - 自己位置推定の PC と LiDAR の PC は時刻同期している（NDT の `stamp_mode`・EKF の `odom_stamp_mode` とも `stamp`）。whill_odometry は `use_stamped_input: true` でラズパイの stamp を使う。
   `auto` を使う前は、ログ（10 s ごとの「receipt time used for …」）で実機のずれを確かめる。

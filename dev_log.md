@@ -2858,3 +2858,23 @@ Gazebo コンテナに加えた変更は `gazebo_changes.md`。
     NDT で初期化し直した。map → base は 1 回目 1858 個、2 回目 1928 個（2 回目も最後まで出る）。変更前の動きは、コードを読んで判断したもので、再生はしていない。
 
 ![点群の stamp で引く TF の差：灰色は変更後の再生 2 回の差、青は同じ再生で過去の刻みの有無だけを変えた差](dev_log_images/119_past_steps_effect.png)
+
+## 120（2026-12-01）トピック名を env.yaml の remappings で変える（whill_odometry の入力も）
+
+- 目的（ユーザー指示）：すべてのトピック名を環境の設定で変えられるようにする。ROS で一般的な launch の remap にし、値は `env.yaml` に書く。
+  whill_odometry の入力（車椅子ごとの `motor_speed_ts`）も同じ形にする。
+- やったこと：
+  - localization_bringup：`env.yaml` に `remappings.<ノード>.<コードの名前>: <トピック>`（ノードは whill_odometry・pcl_localization・scan_matcher・
+    graph_based_slam・ekf_localizer・pose_to_tf・rviz）。launch は `DEFAULT_REMAPPINGS`（今まで launch に書いていた付け替え）に env の値を重ねて
+    各ノードの remap にし、起動ログに出す。ekf_localizer の `ndt_pose` と pose_to_tf の `pose` は、書かなければ matcher の解の付け替え先につなぐ。
+    4 環境の `env.yaml` に使うトピックを全部（今の名前で）書いた。`whill_odometry.yaml` から `input_topic_name` を消した。
+  - whill_odometry：入力を相対名 `motor_speed_ts`、出力を相対名 `odom` にした（`input_topic_name` を渡すと WARN を出して使わない）。
+    起動時に入力と出力のトピックをログに出す。単体の `odometry.launch.py` は引数 `motor_speed_topic`（既定 red）で付け替える。
+  - localization_tools：`replay_outputs.py`（実機）が流す点群と `motor_speed_ts` を `env.yaml` の `remappings` から読む（`env_files.topic`）。
+- 結果：
+  - env blue（NDT）：whill_odometry が `/Drp5_whill_blue/whill_node/motor_speed_ts` を購読して `/wheelchair/odom` を出し、NDT・EKF のトピックも前と同じ
+    名前（`ros2 node info` で確認）。env gazebo（lidarslam）：EKF は `/slam_pose`、scan_matcher は `/velodyne_points` を購読。
+  - Gazebo の環境の写しで NDT の `ndt_pose` を `/my_ndt_pose`、`velodyne_points` を `/points` にすると、NDT がその名前で購読・配信し、EKF
+    （`use_ekf:=false` のときは pose_to_tf）は `/my_ndt_pose` を購読した。
+  - 実機 blue の録画 `blue_spin5_20261016_160557` を `replay_outputs.py` で再生：`/wheelchair/odom` が出て EKF が初期化し、`/ndt_pose` 407 個
+    （`rmem_max` が 208 kB のままなので点群は落ちている）。
