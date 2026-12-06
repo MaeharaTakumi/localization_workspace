@@ -287,11 +287,14 @@ ros2 launch localization_bringup lidarslam.launch.py env:=blue      # SLAM（mat
   - **フィットネススコア**（2026-11-27、ユーザー指示。`dev_log.md` の 116・117・121）：`myplotResult` に地図（`MAPfile`）を渡したときだけ描く（省く・空ならスキップ）。
     MATLAB が受け取った点群と `LIDAR_pose` の組（新しい点群の周期）で、点群を地図に重ねた各点から地図の最近傍点までの距離の二乗の平均 [m²]
     （PCL の `getFitnessScore` と同じ。点群は NDT と同じく 0.1 m のボクセル・水平距離 0.1〜100 m、地図は間引かない）。推移 `fitness_score`、
-    ヒストグラム `fitness_score_hist`（相対度数、ビンの幅 0.002 m²）、最大の組の点群地図と点群 `fitness_score_max_scan`（動画の 1 コマと同じ描き方。`dev_log.md` の 121）。
+    ヒストグラム `fitness_score_hist`（相対度数、ビンの幅 0.002 m²、平均は描かない）、最大の組の点群地図と点群 `fitness_score_max_scan`（動画の 1 コマと同じ描き方。`dev_log.md` の 121・122）。
     `main.m` は `mapFile` を渡す。実験データのフォルダに写すときは `myplotResult.m`・`myplotPointCloudVideo.m` をそのフォルダに置く。
     NDT が送った score（NDT の解での値）は地図によらず `ndt_fitness_score` に描く。
   - `myplotResult` の図の大きさと文字は computation_Time（DataPlotter）と同じ（560 × 420 px 相当、目盛 16 pt、凡例 13 pt、LaTeX。図ごとに設定するので
     DataPlotter の既定に頼らない。2026-11-27、ユーザー指示。`dev_log.md` の 117）。
+  - `Pose_XY_Yaw`（左の縦軸 Yaw、右の縦軸 X・Y）と `Velocity`（`Plant.odom` の車輪オドメトリ。左の縦軸 角速度、右の縦軸 速度。`odom` が無ければ描かない。
+    `/ekf_odom` は MATLAB が購読しない）。左右に縦軸がある図は、凡例が線に重ならないよう左右とも上に範囲の 40 % の余白を足して右上に置く
+    （`legendAboveLines`。2026-12-07、ユーザー指示。`dev_log.md` の 122）。
 - **ekf_localizer**（`src/ekf_core.cpp` など）：
   - ファイル：ROS 非依存のライブラリ `ekf_core`（`pose_utils`・`ekf_core`・`observation_model`・`ndt_model`・`odom_model`・`lagged_ekf`・`tf_grid`）と、
     ノード（`ekf_params`：パラメータ `EkfParams`、`ekf_filter`：組み立て `createFilter`、`ekf_localizer_node`）。コードの既定値は構造体の初期値だけ。

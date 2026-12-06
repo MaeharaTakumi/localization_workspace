@@ -2903,3 +2903,21 @@ Gazebo コンテナに加えた変更は `gazebo_changes.md`。
 ![推移（EKF なし。Latest TF used を消した）](dev_log_images/fitness_score_soken_no_ekf_v2.jpg)
 ![最大のときの点群地図と点群（EKF あり）](dev_log_images/fitness_score_max_scan_soken_ekf.jpg)
 ![最大のときの点群地図と点群（EKF なし）](dev_log_images/fitness_score_max_scan_soken_no_ekf.jpg)
+
+## 122（2026-12-07）x・y・yaw の推移と、車輪オドメトリの速度・角速度の図。ヒストグラムの平均をやめる
+
+- 目的（ユーザー指示）：フィットネススコアのヒストグラムに平均を入れない。x・y・yaw の推移（左の縦軸 yaw、右の縦軸 x・y）と、
+  速度・角速度の推移（1 枚で左右の軸。速度は車輪のオドメトリだけ）の図を作る。
+- やったこと（whill_common_matlab `cr_debug` の `+plotter/myplotResult.m`）：
+  - `fitness_score_hist`：平均の縦線と凡例をやめた。
+  - `Pose_XY_Yaw`：`Plant`（map → base）の X・Y（右の縦軸）と Yaw（左の縦軸）。位置は `Position` と同じく最初の値を引いたもの。
+  - `Velocity`：`Plant.odom`（`/<色>/whill_node/motor_speed` から MATLAB が求めた v・ω）の速度（右の縦軸）と角速度（左の縦軸）。
+    `odom` が無い記録では描かない。EKF の速度 `/ekf_odom` は MATLAB が購読していないので使えない。
+  - 左右に縦軸がある図（`Position`・`Angle` も）は、凡例の `best` が片側の線しか避けず線に重なっていたので、左右の縦軸とも上に範囲の 40 % の
+    余白を足して凡例を右上に置く（`legendAboveLines`）。
+  - 2 つのフォルダ（116）に写し、`myplotResult(pwd, [], 'map/soken_20261119-163430.pcd')` で描き直した。
+- 結果：どちらの記録も、左に 1 周（ω ≈ +1.0 rad/s、yaw 0.1 → 6.3 rad）→ 右に 1 周（ω ≈ −1.0 rad/s）→ 直進（v ≈ 1.07 m/s、X +3.8 m・Y +1.4 m）。
+  凡例は線に重ならない。フィットネススコア（平均・最大）は 121 と同じ。
+
+![上 EKF あり（Pose_XY_Yaw・Velocity・Position）、下 EKF なし（Pose_XY_Yaw・Velocity・Angle）](dev_log_images/pose_xy_yaw_velocity_soken.png)
+![ヒストグラム（平均なし。左 EKF あり、右 EKF なし）](dev_log_images/fitness_score_hist_soken_v2.png)
