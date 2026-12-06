@@ -2878,3 +2878,28 @@ Gazebo コンテナに加えた変更は `gazebo_changes.md`。
     （`use_ekf:=false` のときは pose_to_tf）は `/my_ndt_pose` を購読した。
   - 実機 blue の録画 `blue_spin5_20261016_160557` を `replay_outputs.py` で再生：`/wheelchair/odom` が出て EKF が初期化し、`/ndt_pose` 407 個
     （`rmem_max` が 208 kB のままなので点群は落ちている）。
+
+## 121（2026-12-07）フィットネススコアのヒストグラムと、最大のときの点群地図と点群の図
+
+- 目的（ユーザー指示）：EKF なし（`20261126_195537_soken_benchmark_no_ekf`）のフィットネススコアの推移の図から `Latest TF used` を消す。
+  2 つの記録（116）それぞれに、フィットネススコアのヒストグラムと、スコアが最大のときの点群地図と点群（動画と同じ描き方）の図を作る。
+- やったこと（whill_common_matlab `cr_debug` の `+plotter/myplotResult.m`。地図を渡したときだけ描く）：
+  - `fitness_score`：最新の TF を使った組の点と凡例をやめた。
+  - `fitness_score_hist`：MATLAB で計算したフィットネススコア（116）の相対度数のヒストグラム（ビンの幅 0.002 m²、黒の縁取り、平均の縦線）。
+  - `fitness_score_max_scan`：スコアが最大の組の点群地図と点群。`myplotPointCloudVideo` の 1 コマと同じ描き方（地図は 0.05 m で間引き、高さは LiDAR から
+    −1.0〜1.2 m、自己位置から X ±14・Y ±8 m、凡例も同じ）で、時刻（動画と同じ数え方）とスコアを左上に書く。
+  - 2 つのフォルダに写し、`myplotResult(pwd, [], 'map/soken_20261119-163430.pcd')` で描き直した。
+- 結果：
+
+  | 記録 | 組 | 平均 [m²] | 最大 [m²]（時刻） |
+  |---|---|---|---|
+  | EKF あり（200148） | 407 | 0.0231 | 0.0482（9.44 s） |
+  | EKF なし（195537） | 360 | 0.0295 | 0.0704（5.60 s） |
+
+  - EKF ありは 0.02〜0.03 m² に集まる。EKF なしは 0.02〜0.03 と 0.035〜0.045 の 2 つの山になり、後者は 116 の「最新の TF を使った組」（平均 0.0343）にあたる。
+  - 最大のときの図は、EKF ありでは点群が地図の壁に重なり、EKF なしでは旋回中に一つ前の NDT の解を使っていて、点群が地図から回転してずれている。
+
+![ヒストグラム（左 EKF あり、右 EKF なし）](dev_log_images/fitness_score_hist_soken.png)
+![推移（EKF なし。Latest TF used を消した）](dev_log_images/fitness_score_soken_no_ekf_v2.jpg)
+![最大のときの点群地図と点群（EKF あり）](dev_log_images/fitness_score_max_scan_soken_ekf.jpg)
+![最大のときの点群地図と点群（EKF なし）](dev_log_images/fitness_score_max_scan_soken_no_ekf.jpg)
