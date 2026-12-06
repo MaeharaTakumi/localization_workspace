@@ -2921,3 +2921,27 @@ Gazebo コンテナに加えた変更は `gazebo_changes.md`。
 
 ![上 EKF あり（Pose_XY_Yaw・Velocity・Position）、下 EKF なし（Pose_XY_Yaw・Velocity・Angle）](dev_log_images/pose_xy_yaw_velocity_soken.png)
 ![ヒストグラム（平均なし。左 EKF あり、右 EKF なし）](dev_log_images/fitness_score_hist_soken_v2.png)
+
+## 123（2026-12-07）動作の区間を背景の色で示す。EKF あり・なしで軸の範囲をそろえた図
+
+- 目的（ユーザー指示）：フィットネススコア・x・y・yaw・NDT の計算時間・NDT の初期値と解の角度の差の推移で、そのときの動作が分かるように背景に色を付ける。
+  EKF あり・なし（116 の 2 つの記録）で軸の範囲をそろえた図を、今の図とは別に作る（縦軸：上の 4 つ、横軸：フィットネススコアのヒストグラム、時間軸は 0〜18 s）。
+- やったこと（whill_common_matlab `cr_debug` の `+plotter/myplotResult.m`）：
+  - 動作の区間は MATLAB が送った指令 V（`userLocal.V = [v; ω]`、Control2）の符号で決める：停止・左旋回（Left spin）・右旋回（Right spin）・直進（Straight）
+    （後退・曲がりながらの走行も分ける）。周期 i〜j が同じ動作なら T(i)〜T(j+1)。V の無い記録は背景を描かない。
+  - `fitness_score`・`Pose_XY_Yaw`・`ndt_matching_time`・`ndt_angle_diff` の背景に `xregion`（透明度 0.2）で描く。色は線（青・橙・緑）と別の色相：
+    左旋回 紫・右旋回 桃・直進 黄（dataviz の参照パレット。validate_palette.js で隣どうしの CVD ΔE 17.0、通常 20.5）、停止は無彩色の灰。
+    凡例は線と区間をまとめて図の上（軸の外、2 行。図の幅に収まらなければ列を減らす）。ほかの図は今までどおり。
+  - 比較：`myplotResult` に記録のフォルダを 2 つ以上渡すと、1 回目に値（フィットネススコアも）を求め、時間軸の中の値と平均をまとめて描いたときの MATLAB の
+    自動の範囲を縦軸にして、2 回目にそれぞれ描く（フィットネススコアは計算し直さない）。ヒストグラムはビンの境目もそろえる。平均・ヒストグラムの値は各記録の全体のまま。
+    `opts.TimeLim` で時間軸（既定は短い記録の終わりを秒で切り捨て）、`opts.Outputdir` で置き場所。出力を受けない呼び出しでは `ans` を表示しない。
+  - 2 つの記録のフォルダの `result` を描き直し、比較は `data/20261126/compare_soken_benchmark/`（`run_compare.m` で描く。記録のフォルダ名ごとに jpeg・eps・fig）。
+- 結果：
+  - 指令の切り替わり：EKF あり 1.00・7.29・13.60・17.60 s、EKF なし 0.99・7.29・13.59・17.54 s（停止 → 左旋回 → 右旋回 → 直進 → 停止）。
+  - そろえた範囲：時間 0〜18 s、フィットネススコア 0.01〜0.08 m²（ヒストグラム 0.010〜0.072 m²）、計算時間 0〜0.05 s、角度の差 0〜6°、yaw 0〜7 rad、x・y −0.5〜4 m。
+  - EKF なしは旋回中だけ角度の差が約 2.9°（= 1 rad/s × 点群の周期 0.05 s。初期値が前回の解なので 1 周期分の回転）で、計算時間（〜0.049 s）・
+    フィットネススコアも旋回中に大きく、直進では EKF ありと同じくらいに下がる。EKF ありは動作が切り替わった直後（約 1.5・7.7・14 s）に角度の差が 1〜1.7° 出るだけ。
+
+![比較（左 EKF あり、右 EKF なし）：フィットネススコアと x・y・yaw](dev_log_images/compare_soken_fitness_pose.png)
+![比較（左 EKF あり、右 EKF なし）：計算時間・角度の差・ヒストグラム](dev_log_images/compare_soken_ndt_hist.png)
+![1 つの記録の図（EKF あり。時間軸は記録の長さ）](dev_log_images/phase_background_soken_ekf.png)

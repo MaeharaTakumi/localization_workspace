@@ -295,6 +295,11 @@ ros2 launch localization_bringup lidarslam.launch.py env:=blue      # SLAM（mat
   - `Pose_XY_Yaw`（左の縦軸 Yaw、右の縦軸 X・Y）と `Velocity`（`Plant.odom` の車輪オドメトリ。左の縦軸 角速度、右の縦軸 速度。`odom` が無ければ描かない。
     `/ekf_odom` は MATLAB が購読しない）。左右に縦軸がある図は、凡例が線に重ならないよう左右とも上に範囲の 40 % の余白を足して右上に置く
     （`legendAboveLines`。2026-12-07、ユーザー指示。`dev_log.md` の 122）。
+  - **動作の区間**（2026-12-07、ユーザー指示。`dev_log.md` の 123）：MATLAB が送った指令 V（`userLocal.V`）の符号で停止・左旋回・右旋回・直進などに分け、
+    `fitness_score`・`Pose_XY_Yaw`・`ndt_matching_time`・`ndt_angle_diff` の背景に色で描く（凡例は線と区間をまとめて図の上。V の無い記録は描かない）。
+  - **軸の範囲をそろえた比較**：`myplotResult([記録 1, 記録 2], cfg, MAPfile, struct('Outputdir', …, 'TimeLim', [0 18]))`（記録を 2 つ以上渡す）。
+    上の 4 つの図と `fitness_score_hist` を、時間軸・縦軸（ヒストグラムは横軸とビン）をそろえて `Outputdir/<記録のフォルダ名>/` に描く（値は各記録の全体のまま）。
+    20261126 の soken の比較は実験データの `data/20261126/compare_soken_benchmark/run_compare.m`。
 - **ekf_localizer**（`src/ekf_core.cpp` など）：
   - ファイル：ROS 非依存のライブラリ `ekf_core`（`pose_utils`・`ekf_core`・`observation_model`・`ndt_model`・`odom_model`・`lagged_ekf`・`tf_grid`）と、
     ノード（`ekf_params`：パラメータ `EkfParams`、`ekf_filter`：組み立て `createFilter`、`ekf_localizer_node`）。コードの既定値は構造体の初期値だけ。
