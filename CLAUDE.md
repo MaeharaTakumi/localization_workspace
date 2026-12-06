@@ -298,7 +298,8 @@ ros2 launch localization_bringup lidarslam.launch.py env:=blue      # SLAM（mat
   - **動作の区間**（2026-12-07、ユーザー指示。`dev_log.md` の 123）：MATLAB が送った指令 V（`userLocal.V`）の符号で停止・左旋回・右旋回・直進などに分け、
     `fitness_score`・`Pose_XY_Yaw`・`ndt_matching_time`・`ndt_angle_diff` の背景に色で描く（凡例は線と区間をまとめて図の上。V の無い記録は描かない）。
   - **軸の範囲をそろえた比較**：`myplotResult([記録 1, 記録 2], cfg, MAPfile, struct('Outputdir', …, 'TimeLim', [0 18]))`（記録を 2 つ以上渡す）。
-    上の 4 つの図と `fitness_score_hist` を、時間軸・縦軸（ヒストグラムは横軸とビン）をそろえて `Outputdir/<記録のフォルダ名>/` に描く（値は各記録の全体のまま）。
+    上の 4 つの図と `fitness_score_hist` を、時間軸・縦軸（ヒストグラムは横軸とビンと縦軸）をそろえて各記録の `result2/` に描く
+    （`opts.Outputdir` を渡せばその下に記録のフォルダ名ごと。値は各記録の全体のまま。`dev_log.md` の 123・124）。
     20261126 の soken の比較は実験データの `data/20261126/compare_soken_benchmark/run_compare.m`。
 - **ekf_localizer**（`src/ekf_core.cpp` など）：
   - ファイル：ROS 非依存のライブラリ `ekf_core`（`pose_utils`・`ekf_core`・`observation_model`・`ndt_model`・`odom_model`・`lagged_ekf`・`tf_grid`）と、

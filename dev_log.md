@@ -2945,3 +2945,14 @@ Gazebo コンテナに加えた変更は `gazebo_changes.md`。
 ![比較（左 EKF あり、右 EKF なし）：フィットネススコアと x・y・yaw](dev_log_images/compare_soken_fitness_pose.png)
 ![比較（左 EKF あり、右 EKF なし）：計算時間・角度の差・ヒストグラム](dev_log_images/compare_soken_ndt_hist.png)
 ![1 つの記録の図（EKF あり。時間軸は記録の長さ）](dev_log_images/phase_background_soken_ekf.png)
+
+## 124（2026-12-07）軸の範囲をそろえた図を各記録の result2 に置く。ヒストグラムの縦軸もそろえる
+
+- 目的（ユーザー指示）：123 の比較の図（`compare_soken_benchmark/` の下）が見つけにくく、ヒストグラムの縦軸（相対度数）がそろっていなかった
+  （EKF あり 0〜0.25、なし 0〜0.2。ほかの図の範囲・軸の位置は同じだった）。各記録のフォルダに `result2` を作ってそこに置き、ヒストグラムの縦軸もそろえる。
+- やったこと（`+plotter/myplotResult.m`）：記録を 2 つ以上渡したときの既定の置き場所を各記録の `result2`（jpeg・eps・fig）にした（`opts.Outputdir` を渡せば
+  今までどおりその下に記録のフォルダ名ごと）。ヒストグラムの縦軸は、そろえたビンで数えた各記録の相対度数をまとめて描いたときの自動の範囲。
+  `compare_soken_benchmark/` は `run_compare.m`（result2 に描く）と `myplotResult.m` だけにした（123 の図はごみ箱へ）。
+- 結果：2 つの `result2` の 5 つの図は、時間軸 0〜18 s・縦軸（123 と同じ）・ヒストグラムの横軸 0.010〜0.072 m²・縦軸 0〜0.25 がそろい、軸の位置も同じ。
+
+![result2 のヒストグラム（左 EKF あり、右 EKF なし）](dev_log_images/compare_soken_hist_result2.png)
