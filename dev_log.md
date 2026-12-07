@@ -2956,3 +2956,37 @@ Gazebo コンテナに加えた変更は `gazebo_changes.md`。
 - 結果：2 つの `result2` の 5 つの図は、時間軸 0〜18 s・縦軸（123 と同じ）・ヒストグラムの横軸 0.010〜0.072 m²・縦軸 0〜0.25 がそろい、軸の位置も同じ。
 
 ![result2 のヒストグラム（左 EKF あり、右 EKF なし）](dev_log_images/compare_soken_hist_result2.png)
+
+## 125（2026-12-07）階の切り替え（floor_manager）を bringup に入れる。Gazebo で確認
+
+- 目的（ユーザー指示）：`Docker/Docker_backup2` の lidar_localization の作業中の変更（2026-07-10。WheelchairSIP の MATLAB がエレベーターで別の階に
+  着いたときに `/floor_change_request` で NDT の地図と初期姿勢を替える `floor_manager_node.py`・`map_config.yaml`）を今の構成に入れる。
+  backup2 で今の構成に無いのはこれだけ（Dockerfile 2 つ・lidarslam_ros2・コミット済みの分は統合不要）。まず Gazebo だけ。
+- 決めたこと（ユーザー）：
+  - `floor_manager` は localization_bringup に置く。地図の表は共通の `param/maps.yaml`（`real`・`gazebo` の節。各環境の `floor_manager.yaml` の `map_set` で選ぶ）。
+  - JSON に `z`・`roll`・`pitch` を足す（省略できる。キーが無い・`null`・`[]`・`""` は 0。既存の送り手は x・y・yaw だけ）。姿勢は LiDAR の姿勢。
+  - ekf_localizer は変えない（ライフサイクルノードにもしない）。EKF のリセットは既存の `/initialpose` を、NDT の deactivate の後（cleanup の前）に出す
+    （新しい階の NDT の解が前の階の EKF の状態に混ざらない。代わりに切り替えの間 TF が出ない）。
+  - backup2 の mutex は移さない（NDT は SingleThreadedExecutor で、点群の処理とライフサイクルの遷移が同時に走らない）。
+- やったこと：
+  - lidar_localization（`pcl_localization_component.cpp`）：`on_activate` で地図を読んでから初期姿勢を入れる（初期姿勢を入れると最後の点群ですぐ合わせるので、
+    前は前の地図で合わせていた）。`on_cleanup` で地図の購読・`registration_`・最後の点群・地図と初期姿勢を受けた印を消す。`cloudReceived` は点群が空なら何もしない。
+  - localization_bringup：`scripts/floor_manager.py`（要求を確かめる → NDT の `map_path`・初期姿勢をパラメータで入れる → deactivate → `/initialpose` → cleanup →
+    launch が configure → activate → active に戻るのを待ってかかった時間をログに出す）、`param/maps.yaml`（`gazebo.SC.building_10.4F` = `SC10_4_0.05.pcd`、`real` は空）、
+    4 環境の `floor_manager.yaml`、`env.yaml` の `nodes.floor_manager`（gazebo だけ true）と `remappings.floor_manager`、launch（NDT が cleanup から
+    unconfigured に戻ったら configure する。floor_manager は NDT のときだけ起動）。
+- 結果（Gazebo。止まっている車椅子、今の位置を要求で送る。図の時刻は EKF のリセットからの壁時計）：
+  - 1. 今の送り手と同じ x・y・yaw だけ：z が 0 になり、NDT は z = 0 から合わず（Gazebo の地図は床が z ≈ 12.3 m、LiDAR は z = 13.475 m）、z = 0 のまま
+    fitness の警告が続いた（1 回 0.22 s）。EKF もその解で初期化し直した（TF の z −1.14 m）。
+  - 2. z を付け、`roll: null`・`pitch: []`：元に戻った（NDT z 13.48 m、TF z 12.34 m。切り替え前と同じ）。切り替えの後の警告 0。
+  - 3. x + 0.5 m・yaw + 0.1 rad、roll・pitch も数：最初の解で元の位置に収束（x 80.217 m、yaw 3.136 rad）。
+  - かかった時間（要求から NDT が active に戻るまで）：1.22〜1.28 s（deactivate と cleanup 0.04〜0.09 s、configure と activate 1.18〜1.19 s。
+    地図（577 万点）の読み込みと取り込みが約 0.4 s、activate の後の最初の解まで約 0.75 s）。TF が出ない間は 1.29〜1.64 s。送り手の 3 s の待ちに収まる。
+    NDT が外れて 1 回 0.22 s かかっているときは、サービスの応答が点群の処理の後になり、deactivate まで 0.88 s かかった（テスト 2）。
+  - 正しくない要求 10 種（yaw が無い・null、表に無い階・建物、JSON でない、配列、数の文字列 `"80.2"`、`"a"`、`true`、空の building_group）は
+    すべて何も変えずに断った（NDT は active のまま）。`""` の roll・pitch は 0 として受けた。2 つ続けて送ると順に処理した（各 1.2 s）。
+  - `env:=blue`・`matcher:=lidarslam`・env なしでは floor_manager を起動しない。
+- 未決：実機の地図（`maps.yaml` の `real`。送り手の `node_data.json` と同じ座標の地図。backup2 の `map_config.yaml` の名前のファイルはホストに無い）、
+  YC7 で使う車椅子の色。送り手は z を送っていない（床が 0 付近でない地図では NDT が合わない）。
+
+![階の切り替え（Gazebo）：EKF の TF（map → base）と NDT の解（LiDAR）の x・z・yaw。黒丸は要求の姿勢](dev_log_images/floor_switch_gazebo.png)

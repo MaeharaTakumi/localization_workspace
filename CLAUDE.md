@@ -44,7 +44,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 | `src/` のリポジトリ | ブランチ | パッケージ名 | 中身 |
 |---|---|---|---|
-| `localization_bringup` | humble | 同じ | launch と環境ごとの設定 `param/<env>/`（各ノードの yaml もここ） |
+| `localization_bringup` | humble | 同じ | launch と環境ごとの設定 `param/<env>/`（各ノードの yaml もここ）、階の切り替え `floor_manager` と地図の表 `param/maps.yaml` |
 | `lidar_localization` | humble | `pcl_localization_ros2` | NDT |
 | `lidarslam_ros2` | humble | `scanmatcher`・`graph_based_slam`・`lidarslam`・`lidarslam_msgs`・`ndt_omp_ros2`（サブモジュール） | SLAM（地図作り）。2026-11-12 から `src/` に置く |
 | `ekf_localizer` | humble | 同じ | 11 状態 EKF（ROS 非依存の本体 + ノード、gtest 5 つ） |
@@ -232,6 +232,14 @@ ros2 launch localization_bringup lidarslam.launch.py env:=blue      # SLAM（mat
   - **TF は EKF が出す**。NDT・scan_matcher には launch がいつも `publish_tf: false`、`use_tf_init_guess` = EKF を起動するか、を入れる。
     **EKF を起動しないときは `pose_to_tf`**（bringup の `scripts/pose_to_tf.py`）が解（map → LiDAR）に取付の逆を掛けて map → base を解の stamp で出す
     （フレームは `ekf_localizer.yaml` の値。2026-11-12 から。それまでは NDT が自分で出していた。`dev_log.md` の 85）。
+- **階の切り替え（`floor_manager`。2026-12-07、ユーザー指示。`dev_log.md` の 125）**：bringup の `scripts/floor_manager.py`。`/floor_change_request`
+  （`std_msgs/String` の JSON。WheelchairSIP の MATLAB の `sendFloorChange` が送る）の `building_group`・`building`・`floor` で共通の `param/maps.yaml`
+  の `<map_set>.<…>.pcd_map_path` を引き（`map_set` は各環境の `floor_manager.yaml`。実機 `real`・Gazebo `gazebo`）、NDT の `map_path`・初期姿勢を
+  パラメータで入れて deactivate → `/initialpose`（EKF のリセット。NDT が黙っている間）→ cleanup。launch が cleanup から unconfigured に戻った NDT を
+  configure → activate する（NDT の `on_activate` は地図を読んでから初期姿勢を入れる）。姿勢は LiDAR の姿勢、`x`・`y`・`yaw` は必須、`z`・`roll`・`pitch` は
+  省略・`null`・`[]`・`""` なら 0（z を省くと床が 0 付近でない地図では NDT が合わない。Gazebo の地図は床 z ≈ 12.3 m）。ekf_localizer は変えない。
+  mutex は入れない（NDT はスレッド 1 本の executor）。`nodes.floor_manager` は今は gazebo だけ true（`maps.yaml` の `real` が未設定）。NDT のときだけ起動。
+  Gazebo で要求から active に戻るまで 1.2〜1.3 s。
 - **SLAM（`lidarslam.launch.py`、コマンド `lidarslam`。2026-11-12、`dev_log.md` の 85）**：`matcher:=lidarslam` で pcl_localization の代わりに lidarslam_ros2 の
   scan_matcher（逐次の位置合わせと地図作り）と graph_based_slam（ループ閉じ込み、savemap のサービス `/map_save`）を起動する。環境は NDT と同じ
   `param/<env>/`、SLAM のパラメータは `lidarslam.yaml`（初期姿勢は `pcl_localization.yaml` と同じ値）。scan_matcher への変更は最小限：
