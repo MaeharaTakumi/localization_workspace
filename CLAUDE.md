@@ -168,8 +168,8 @@ ros2 launch localization_bringup lidarslam.launch.py env:=blue      # SLAM（mat
 
 ### パラメータ推定（`calibration/`）
 
-- `calibration/run_calibration.sh <target> [<bag 名>]`（コマンド `calibration`）：推定用の動き（`param/motion.yaml` の 5 つ：その場で左に 4 周 → 止まる 5 s →
-  片道の直進 → 止まる。Gazebo・実機共通。drive の動きとは別。`calibration/motion.py` が作り `PROFILES` で `run_test.sh` に渡す）で走って録画し、
+- `calibration/run_calibration.sh <target> [<bag 名>]`（コマンド `calibration`）：推定用の動き（`param/motion.yaml` の 6 つ：その場で左に 4 周（始まりと終わりの 2 s は 5 次の多項式 10s³ − 15s⁴ + 6s⁵ のランプ。終わりのランプは向きの変化がちょうど 4 周で止まるよう走行中の姿勢（倍率）と `drive/config/<target>.yaml` の `heading_response_time`（Gazebo 0.04 s、実機は未測定で 0）から始める時刻を決める。Gazebo で誤差 0.1°。drive の区間の `ramp`・`heading`。`dev_log.md` の 126）→ 止まる 5 s →
+  片道の直進（始まりに 2 s のランプ。道のりは 8 m のまま。127）→ 止まる。Gazebo・実機共通。drive の動きとは別。`calibration/motion.py` が作り `PROFILES` で `run_test.sh` に渡す）で走って録画し、
   続けて `calibration/calibrate.py` で R（R_odom・R_ndt）・倍率・取付を推定する（**毎回走って推定する**。途中で止めたら推定しないので走り直す）。設定は `param/calibrate.yaml`
   （各プログラムのオプションの既定値。`params.py` が読む）。結果は `/root/ros2_ws/fig/calibration/<bag 名>/summary.yaml`（env には書き込まない）。
 - `calibrate_noise.py`：**観測ノイズ R を真値なしで求める**（指令が一定の区間の局所 1 次式の残差の分散 × 積分相関時間）。R_v は定速の直進の v の残差、
